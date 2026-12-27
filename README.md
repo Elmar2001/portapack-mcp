@@ -5,8 +5,11 @@ over its USB cable: start apps, read the screen, press buttons, tune, take scree
 copy files from the SD card. No firmware change is needed.
 
 **Status:** checked against the shell code of Mayhem 3.0.0 and of the 25 December 2026 nightly,
-compiled and run on a computer. Not yet tried on real hardware. Older firmware may lack some
-commands.
+compiled and run on a computer, and tried on a HackRF One with Mayhem 3.0.0 (23 December 2026
+build). Status, screenshots, app menus, tuning, reading logs and verified file upload/download
+all worked over USB. Opening the **Fox hunt** app (`foxhunt_rx`) from the Receive menu froze the
+tested device: the shell stopped answering until the device was reset. Older firmware may lack
+some commands.
 
 **On 3.0.0**, the server works around three faults that later nightlies fixed. It sends USB data in
 64 byte pieces, because larger writes from a Mac hang the device. It opens apps from the menus,
@@ -64,6 +67,12 @@ BLESpam apps stay blocked either way.
 - `tune` stops at 2147 MHz because the firmware parses the number as 32 bits. Higher
   frequencies have to be set on screen.
 - Some apps ignore `tune`; the tool reports that when it happens.
+- `type_text` sends keyboard events; a space or newline acts as "select" on whatever button
+  currently has focus. Check `read_screen` first, and expect this on screens with no focused text field.
+- `open_app` refuses **Fox hunt** (`foxhunt_rx`): on the tested Mayhem 3.0.0 device it halted the
+  M0 with "Guru Meditation ... out of memory" and the shell stopped answering until a reset.
+  If any other app hangs the device, reset or power-cycle the PortaPack; the server reconnects
+  on its next command.
 
 ## Development
 

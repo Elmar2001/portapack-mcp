@@ -18,7 +18,17 @@ INTERNAL_APPS = {
 }
 
 # These can transmit but applist does not label them TX or TRX.
-TX_OUTSIDE_TX_MENU = {"replay", "remote", "battleship", "shoppingcart_lock", "wav_view"}
+# wav_view is the id some builds / the guide use; view_wav is the id 3.0.0 reports.
+TX_OUTSIDE_TX_MENU = {"replay", "remote", "battleship", "shoppingcart_lock", "view_wav", "wav_view"}
+# Apps that cut the USB connection or erase data, even though they are not TX apps.
+BLOCKED_APPS = {
+    "sd_wipe": "erases the SD card",
+    "hard_reset": "erases data and settings",
+    "sdusb": "takes over the USB port and ends the connection to this server",
+    # Opened from the Receive menu on Mayhem 3.0.0, Fox hunt halted the M0 with
+    # "Guru Meditation ... out of memory" and the shell stopped answering.
+    "foxhunt_rx": "froze the tested Mayhem 3.0.0 device (M0 out of memory)",
+}
 
 # Refused even with transmit on: their only purpose is to disrupt other people's
 # devices, and running a jammer is illegal in most countries.
@@ -64,8 +74,8 @@ def check_app(app_id: str, category: str, allow_tx: bool) -> str | None:
         return f"'{app_id}' is blocked: it only disrupts other people's devices."
     if (category in ("TX", "TRX") or app_id in TX_OUTSIDE_TX_MENU) and not allow_tx:
         return f"'{app_id}' can transmit. {ENABLE_TX}"
-    if app_id in ("sd_wipe", "hard_reset"):
-        return f"'{app_id}' erases data. Run it by hand on the device."
+    if app_id in BLOCKED_APPS:
+        return f"'{app_id}' {BLOCKED_APPS[app_id]}. Run it by hand on the device."
     return None
 
 
@@ -74,8 +84,8 @@ def check_screen(title: str | None, last_app: str | None, allow_tx: bool) -> str
         return None
     if title.startswith(("Jammer", "BLESpam")):
         return f"'{title}' is blocked. Use back or home."
-    if title in ("Wipe SD Card", "Hard Reset", "Flash Utility"):
-        return f"'{title}' can erase data. Use it by hand on the device, or use back or home."
+    if title in ("Wipe SD Card", "Hard Reset", "Flash Utility", "SD over USB"):
+        return f"'{title}' can erase data or cut the USB connection. Use it by hand on the device, or use back or home."
     if allow_tx or title in RX_TITLES or SHARED_TITLES.get(title) == (last_app or ""):
         return None
     # The status bar cuts long titles to make room for icons.

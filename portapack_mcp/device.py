@@ -215,7 +215,8 @@ class PortaPack:
                 self.close()
                 raise DamagedReply(
                     f"The PortaPack did not answer within {timeout:g}s. "
-                    "The app on screen may have frozen; check the device."
+                    "The app on screen may have frozen; check the device and reset or "
+                    "power-cycle it if the screen does not change."
                 )
         return bytes(buf[: -len(PROMPT)])
 
@@ -291,7 +292,10 @@ class PortaPack:
         return ui[0].text.strip() if ui and ui[0].type == "Text" else None
 
     def screenshot(self, full_color: bool = False) -> bytes:
-        return self._retry(lambda: self._screenshot(full_color))
+        # Hold the lock across getres plus the frame reads so another tool cannot
+        # change the screen halfway through.
+        with self._lock:
+            return self._retry(lambda: self._screenshot(full_color))
 
     def _retry(self, fn, attempts: int = 3):
         for left in range(attempts - 1, -1, -1):

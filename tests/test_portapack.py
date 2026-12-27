@@ -4,6 +4,8 @@ import os
 import anyio
 import pytest
 from fake_device import FakeDevice
+
+from portapack_mcp import PortaPack, PortaPackError, policy
 from mcp import Client
 from PIL import Image
 
@@ -176,6 +178,14 @@ def test_shared_title_allows_the_receiver(pp):
 def test_receive_titles_are_not_mistaken_for_tx(pp):
     pp.open_app("recon")
     pp.press(["select"])
+
+
+def test_policy_blocks_device_ids_and_session_taking_apps():
+    # Real 3.0.0 ids: WAV Viewer is view_wav; the guide's older id is also covered.
+    for app in ("view_wav", "wav_view", "sdusb", "sd_wipe", "hard_reset", "foxhunt_rx"):
+        assert policy.check_app(app, "UTIL", False), app
+    assert policy.check_screen("SD over USB", None, False)
+    assert policy.check_screen("Wipe SD Card", None, False)
 
 
 def test_allow_tx():

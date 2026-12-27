@@ -135,10 +135,12 @@ class PortaPack:
         port: str | None = None,
         allow_tx: bool = False,
         allow_dangerous: bool = False,
+        allow_tx_apps: set[str] | None = None,
     ):
         self._port = port
         self.allow_tx = allow_tx
         self.allow_dangerous = allow_dangerous
+        self.allow_tx_apps = {a.strip().lower() for a in allow_tx_apps if a.strip()} if allow_tx_apps is not None else None
         self._serial: serial.Serial | None = None
         self._lock = threading.RLock()
         self._apps: list[App] | None = None
@@ -351,7 +353,7 @@ class PortaPack:
     def _guard_input(self) -> None:
         """Refuse input that could key the transmitter."""
         title = self.title(self.read_ui())
-        reason = policy.check_screen(title, self._last_app, self.allow_tx)
+        reason = policy.check_screen(title, self._last_app, self.allow_tx, self.allow_tx_apps)
         if reason:
             raise PortaPackError(reason)
 
@@ -411,6 +413,32 @@ class PortaPack:
             self._run("appstart -")
             return self.read_ui()
 
+    def wait_seconds(self, seconds: float) -> list[Element]:
+        if not 0 < seconds <= 60:
+            raise PortaPackError("seconds must be greater than 0 and at most 60.")
+        time.sleep(seconds)
+        return self.read_ui()
+
+    def wait_for_text(self, text: str, timeout: float = 10) -> list[Element]:
+        """Poll read_ui until text appears in any element, or raise after timeout."""
+        if not text.strip():
+            raise PortaPackError("text must not be empty.")
+        if not 0 < timeout <= 120:
+            raise PortaPackError("timeout must be greater than 0 and at most 120 seconds.")
+        needle = text.lower()
+        deadline = time.monotonic() + timeout
+        while True:
+            ui = self.read_ui()
+            if any(needle in e.text.lower() for e in ui):
+                return ui
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise PortaPackError(
+                    f"Text {text!r} did not appear within {timeout:g}s. "
+                    f"Screen: {self.title(ui) or 'unknown'}; use read_screen or screenshot to inspect it."
+                )
+            time.sleep(min(0.25, left))
+
     # --- apps -------------------------------------------------------------
 
     def list_apps(self, refresh: bool = False) -> list[App]:
@@ -453,6 +481,14 @@ class PortaPack:
             reason = policy.check_app(app.id, app.category, self.allow_tx)
             if reason:
                 raise PortaPackError(reason)
+            if self.allow_tx and self.allow_tx_apps is not None:
+                can_tx = app.category in ("TX", "TRX") or app.id in policy.TX_OUTSIDE_TX_MENU
+                if can_tx and app.id.lower() not in self.allow_tx_apps:
+                    allowed = ", ".join(sorted(self.allow_tx_apps)) or "none"
+                    raise PortaPackError(
+                        f"'{app.id}' can transmit but is not in PORTAPACK_TX_APPS. "
+                        f"Allowed transmit apps: {allowed}. Add its id to that comma-separated list to allow it."
+                    )
             self._check_app_memory(app.id)
             self._last_app = None
             if self.legacy:

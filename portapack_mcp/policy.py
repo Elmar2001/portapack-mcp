@@ -80,19 +80,34 @@ def check_app(app_id: str, category: str, allow_tx: bool) -> str | None:
     return None
 
 
-def check_screen(title: str | None, last_app: str | None, allow_tx: bool) -> str | None:
+def check_screen(
+    title: str | None,
+    last_app: str | None,
+    allow_tx: bool,
+    allow_tx_apps: set[str] | None = None,
+) -> str | None:
     if not title:
         return None
     if title.startswith(("Jammer", "BLESpam")):
         return f"'{title}' is blocked. Use back or home."
     if title in ("Wipe SD Card", "Hard Reset", "Flash Utility", "SD over USB"):
         return f"'{title}' can erase data or cut the USB connection. Use it by hand on the device, or use back or home."
-    if allow_tx or title in RX_TITLES or SHARED_TITLES.get(title) == (last_app or ""):
+    if title in RX_TITLES or SHARED_TITLES.get(title) == (last_app or ""):
         return None
     # The status bar cuts long titles to make room for icons.
     cut = len(title) >= 5 and any(t.startswith(title) for t in TX_TITLES)
-    if title in TX_TITLES or cut or re.search(r"TX\b", title, re.I):
-        return f"'{title}' can transmit, so input is blocked here; back and home still work. {ENABLE_TX}"
+    looks_tx = title in TX_TITLES or cut or bool(re.search(r"TX\b", title, re.I))
+    if not allow_tx:
+        if looks_tx:
+            return f"'{title}' can transmit, so input is blocked here; back and home still work. {ENABLE_TX}"
+        return None
+    if looks_tx and allow_tx_apps is not None:
+        if (last_app or "").lower() not in allow_tx_apps:
+            allowed = ", ".join(sorted(allow_tx_apps)) or "none"
+            return (
+                f"'{title}' can transmit, but the current app is not in PORTAPACK_TX_APPS "
+                f"({allowed}). Use back or home, or add the app id to that allowlist."
+            )
     return None
 
 

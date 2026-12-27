@@ -56,13 +56,28 @@ memory is too low (and requires about 26 KB for `epirb_rx` and `lrpt_rx`), inclu
 
 Then ask, for example, "Open the ADS-B app on my PortaPack and tell me what planes you see."
 
+## Claude skill
+
+A skill for operating the device safely is included at `.claude/skills/portapack-sdr/SKILL.md`.
+Claude Code finds it automatically when working in this repository. To use it in every project,
+copy it into your personal skills folder:
+
+```
+cp -r .claude/skills/portapack-sdr ~/.claude/skills/
+```
+
+It covers the receive-first workflow, transmit and dark-app rules, the M0 core-memory limit,
+preset/file handling and frozen-device recovery. The MCP server exposes the tools; the skill
+teaches the model when and how to use them.
+
 ## Settings
 
 Environment variables, passed with `claude mcp add -e NAME=value`:
 
 | Name | Default | Effect |
 | --- | --- | --- |
-| `PORTAPACK_ALLOW_TX` | off | Allows apps that transmit |
+| `PORTAPACK_ALLOW_TX` | off | Allows apps that transmit (Jammer and BLESpam stay refused) |
+| `PORTAPACK_TX_APPS` | all TX apps | With transmit on, comma-separated ids that may transmit, for example `bletx,adsbtx`. Other TX apps are refused and their screens are input-guarded |
 | `PORTAPACK_ALLOW_DANGEROUS` | off | Allows raw commands that flash, reset or write memory, and the `reboot_device` tool / `portapack reboot` |
 | `PORTAPACK_PORT` | found by USB id | Serial port, for example `/dev/cu.usbmodem1101` |
 

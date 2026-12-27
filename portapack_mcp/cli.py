@@ -13,6 +13,7 @@ def main() -> None:
     p.add_argument("--port", default=os.environ.get("PORTAPACK_PORT"))
     p.add_argument("--allow-tx", action="store_true", help="allow apps that transmit")
     p.add_argument("--allow-dangerous", action="store_true", help="allow reboot and other maintenance")
+    p.add_argument("--tx-apps", default=os.environ.get("PORTAPACK_TX_APPS"), help="comma-separated ids allowed to transmit")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("apps")
@@ -37,7 +38,8 @@ def main() -> None:
     sub.add_parser("sh", help="run a raw shell command").add_argument("words", nargs="+")
     a = p.parse_args()
 
-    dev = PortaPack(a.port, allow_tx=a.allow_tx, allow_dangerous=a.allow_dangerous)
+    tx_apps = {x.strip() for x in a.tx_apps.split(",") if x.strip()} if a.tx_apps else None
+    dev = PortaPack(a.port, allow_tx=a.allow_tx, allow_dangerous=a.allow_dangerous, allow_tx_apps=tx_apps)
     try:
         match a.cmd:
             case "status":

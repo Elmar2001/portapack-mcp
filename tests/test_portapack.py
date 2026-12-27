@@ -244,6 +244,42 @@ def test_allow_tx():
     pp.close()
 
 
+def test_tx_allowlist():
+    fake = FakeDevice()
+    pp = PortaPack(fake.port, allow_tx=True, allow_tx_apps={"bletx"})
+    pp.open_app("bletx")
+    pp.press(["select"])
+    pp.home()
+    with pytest.raises(PortaPackError, match="PORTAPACK_TX_APPS.*rtty_tx|not in PORTAPACK_TX_APPS"):
+        pp.open_app("rtty_tx")
+    pp.open_app("audio")
+    pp.home()
+    # The user can still open a non-allowed TX app by hand; input is refused.
+    fake.app = "rtty_tx"
+    with pytest.raises(PortaPackError, match="PORTAPACK_TX_APPS"):
+        pp.press(["select"])
+    pp.back()
+    pp.close()
+
+
+def test_allowlist_does_not_block_rx(pp):
+    pp.allow_tx = True
+    pp.allow_tx_apps = {"bletx"}
+    pp.open_app("audio")
+    pp.open_app("rtty_rx")
+    pp.press(["select"])
+
+
+def test_wait_helpers(pp, fake):
+    pp.open_app("audio")
+    assert pp.title(pp.wait_for_text("Audio RX", timeout=1)) == "Audio RX"
+    with pytest.raises(PortaPackError, match="did not appear"):
+        pp.wait_for_text("never on screen", timeout=0.1)
+    with pytest.raises(PortaPackError, match="seconds must be"):
+        pp.wait_seconds(0)
+    assert pp.title(pp.wait_seconds(0.01)) == "Audio RX"
+
+
 def test_core_memory_guard_blocks_apps_when_low(pp, fake):
     pp.connect()
     fake.heap = 1000
@@ -299,7 +335,7 @@ def test_mcp_end_to_end(fake, monkeypatch):
     async def run():
         async with Client(server.mcp) as c:
             tools = {t.name: t for t in (await c.list_tools()).tools}
-            assert len(tools) == 18
+            assert len(tools) == 20
             assert tools["read_screen"].annotations.read_only_hint is True
             r = await c.call_tool("open_app", {"name": "audio"})
             assert "> [FrequencyField]" in r.content[0].text
@@ -307,6 +343,10 @@ def test_mcp_end_to_end(fake, monkeypatch):
             assert r.content[0].mime_type == "image/png"
             r = await c.call_tool("open_app", {"name": "bletx"})
             assert r.is_error and "PORTAPACK_ALLOW_TX" in r.content[0].text
+            r = await c.call_tool("wait_for_text", {"text": "Audio RX", "timeout": 1})
+            assert not r.is_error and "Audio RX" in r.content[0].text
+            r = await c.call_tool("wait_seconds", {"seconds": 0.01})
+            assert not r.is_error
             r = await c.call_tool("reboot_device", {})
             assert r.is_error and "PORTAPACK_ALLOW_DANGEROUS" in r.content[0].text
 

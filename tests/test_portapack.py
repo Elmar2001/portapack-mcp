@@ -112,6 +112,27 @@ def test_typing_splits_long_text(pp, fake):
     assert fake.typed == text
 
 
+def test_typing_checks_the_screen_for_each_chunk(pp, fake, monkeypatch):
+    pp.open_app("notepad")
+    real = pp._guard_input
+    calls = 0
+
+    def guard():
+        nonlocal calls
+        calls += 1
+        real()
+
+    monkeypatch.setattr(pp, "_guard_input", guard)
+    pp.type_text("x" * 60)  # 27 bytes per keyboard command, so three chunks
+    assert calls == 3
+
+
+def test_typing_refuses_non_latin1(pp):
+    pp.open_app("notepad")
+    with pytest.raises(PortaPackError, match="Latin-1"):
+        pp.type_text("hi \U0001f642")
+
+
 def test_tune(pp):
     pp.open_app("audio")
     assert "98500000" in pp.tune(98_500_000)
@@ -132,6 +153,12 @@ def test_files(pp, fake):
     assert pp.list_dir("/my dir") == ["a.bin"]
     pp.write_file("/my dir/a.bin", b"short")
     assert fake.files["/my dir/a.bin"] == b"short"
+
+
+def test_write_file_reports_unreadable_checksum(pp, monkeypatch):
+    monkeypatch.setattr(pp, "_crc", lambda path, size: None)
+    with pytest.raises(PortaPackError, match="could not be read"):
+        pp.write_file("/x.bin", b"abc")
 
 
 def test_reading_a_missing_file_does_not_create_it(pp, fake):
@@ -184,8 +211,27 @@ def test_policy_blocks_device_ids_and_session_taking_apps():
     # Real 3.0.0 ids: WAV Viewer is view_wav; the guide's older id is also covered.
     for app in ("view_wav", "wav_view", "sdusb", "sd_wipe", "hard_reset", "foxhunt_rx"):
         assert policy.check_app(app, "UTIL", False), app
+    assert "do not open" in policy.check_app("foxhunt_rx", "RX", False)
     assert policy.check_screen("SD over USB", None, False)
     assert policy.check_screen("Wipe SD Card", None, False)
+
+
+def test_raw_setfreq_uses_guard_and_range(pp, fake):
+    pp.open_app("audio")
+    assert pp.shell("setfreq 100000000") == "ok"
+    assert fake.freq == 100_000_000
+    with pytest.raises(PortaPackError, match="32-bit"):
+        pp.shell("setfreq 2400000000")
+    fake.app = "bletx"
+    with pytest.raises(PortaPackError, match="can transmit"):
+        pp.shell("setfreq 98000000")
+    assert "setfreq 98000000" not in fake.log
+
+
+def test_raw_asyncmsg_enable_blocked(pp, fake):
+    with pytest.raises(PortaPackError, match="asyncmsg"):
+        pp.shell("asyncmsg enable")
+    assert "asyncmsg enable" not in fake.log
 
 
 def test_allow_tx():

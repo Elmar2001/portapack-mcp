@@ -58,7 +58,8 @@ Environment variables, passed with `claude mcp add -e NAME=value`:
 With transmit off, apps that can transmit do not open, and button presses are refused on their
 screens. This works by recognising app names and screen titles, so treat it as a guard rail and
 not a guarantee. Recon can retransmit if you turned on its repeater mode yourself. The Jammer and
-BLESpam apps stay blocked either way.
+BLESpam apps stay blocked either way. Raw `setfreq` goes through the same screen guard and 32-bit
+range check as `tune`, and `asyncmsg enable` is always refused because it breaks command replies.
 
 ## Known limits
 
@@ -71,8 +72,10 @@ BLESpam apps stay blocked either way.
   currently has focus. Check `read_screen` first, and expect this on screens with no focused text field.
 - `open_app` refuses **Fox hunt** (`foxhunt_rx`): on the tested Mayhem 3.0.0 device it halted the
   M0 with "Guru Meditation ... out of memory" and the shell stopped answering until a reset.
-  If any other app hangs the device, reset or power-cycle the PortaPack; the server reconnects
-  on its next command.
+  If the screen shows **Guru Meditation** or a stack dump, press **LEFT** to leave the stack dump,
+  then press the device's **RESET** button or power-cycle it (unplug USB and the battery, wait a
+  few seconds, plug back in). Do not hold DFU while powering on unless you mean to reflash. The
+  server reconnects on its next command.
 
 ## Development
 

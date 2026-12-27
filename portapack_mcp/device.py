@@ -215,8 +215,9 @@ class PortaPack:
                 self.close()
                 raise DamagedReply(
                     f"The PortaPack did not answer within {timeout:g}s. "
-                    "The app on screen may have frozen; check the device and reset or "
-                    "power-cycle it if the screen does not change."
+                    "Check the device: if it shows Guru Meditation or a stack dump, press LEFT "
+                    "to leave the dump, then reset or power-cycle it. Otherwise the app on "
+                    "screen may be frozen."
                 )
         return bytes(buf[: -len(PROMPT)])
 
@@ -269,6 +270,16 @@ class PortaPack:
         name, _, arg = line.strip().partition(" ")
         if name == "appstart":
             return "\n".join(map(str, self.open_app(arg)))
+        if name == "setfreq":
+            parts = line.split()
+            if len(parts) != 2:
+                raise PortaPackError("Usage: setfreq <hz>")
+            try:
+                hz = int(parts[1], 10)
+            except ValueError:
+                raise PortaPackError("Usage: setfreq <hz>") from None
+            self.tune(hz)
+            return "ok"
         if name in ("button", "touch", "keyboard"):
             self._guard_input()
         return self._run(line)
@@ -354,11 +365,15 @@ class PortaPack:
             return self.read_ui()
 
     def type_text(self, text: str) -> list[Element]:
-        data = text.encode("latin-1", "strict").hex().upper()
+        try:
+            data = text.encode("latin-1", "strict").hex().upper()
+        except UnicodeEncodeError:
+            raise PortaPackError("The device keyboard only accepts Latin-1 characters.") from None
         step = (MAX_LINE - len("keyboard ")) // 2 * 2
         with self._lock:
-            self._guard_input()
             for i in range(0, len(data), step):
+                # A space or newline can press a button, so the screen may change.
+                self._guard_input()
                 self._run_ok(f"keyboard {data[i : i + step]}")
             return self.read_ui()
 
@@ -568,11 +583,19 @@ class PortaPack:
             finally:
                 if self._serial is not None:
                     self._run("fclose")
-            if self._crc(path, len(data)) != crc32_mayhem(data):
+            got = self._crc(path, len(data))
+            if got is None:
+                raise PortaPackError(f"{path} was written but its checksum could not be read. Check it before trusting the file.")
+            if got != crc32_mayhem(data):
                 raise PortaPackError(f"{path} was written but its checksum is wrong. Upload it again.")
+            if path.startswith("/APPS/"):
+                self._apps = None
 
     def delete_file(self, path: str) -> None:
-        self._run_ok(f"unlink {self._path(path)}")
+        path = self._path(path)
+        self._run_ok(f"unlink {path}")
+        if path.startswith("/APPS/"):
+            self._apps = None
 
     # --- status -----------------------------------------------------------
 

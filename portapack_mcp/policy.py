@@ -22,12 +22,12 @@ INTERNAL_APPS = {
 TX_OUTSIDE_TX_MENU = {"replay", "remote", "battleship", "shoppingcart_lock", "view_wav", "wav_view"}
 # Apps that cut the USB connection or erase data, even though they are not TX apps.
 BLOCKED_APPS = {
-    "sd_wipe": "erases the SD card",
-    "hard_reset": "erases data and settings",
-    "sdusb": "takes over the USB port and ends the connection to this server",
+    "sd_wipe": "erases the SD card; use it by hand on the device if you mean to",
+    "hard_reset": "erases data and settings; use it by hand on the device if you mean to",
+    "sdusb": "takes over the USB port and ends the connection to this server; use it by hand on the device",
     # Opened from the Receive menu on Mayhem 3.0.0, Fox hunt halted the M0 with
     # "Guru Meditation ... out of memory" and the shell stopped answering.
-    "foxhunt_rx": "froze the tested Mayhem 3.0.0 device (M0 out of memory)",
+    "foxhunt_rx": "crashed the tested Mayhem 3.0.0 device (M0 out of memory); do not open it until the firmware bug is fixed",
 }
 
 # Refused even with transmit on: their only purpose is to disrupt other people's
@@ -64,6 +64,7 @@ DANGEROUS_COMMANDS = {
     "sd_over_usb": "takes the serial connection away",
     "reboot": "restarts the device",
     "exit": "ends the shell",
+    "mkdir": "creates folders on the SD card",
 }
 
 ENABLE_TX = "Transmitting is turned off. The owner can turn it on by setting PORTAPACK_ALLOW_TX=1 for this server."
@@ -75,7 +76,7 @@ def check_app(app_id: str, category: str, allow_tx: bool) -> str | None:
     if (category in ("TX", "TRX") or app_id in TX_OUTSIDE_TX_MENU) and not allow_tx:
         return f"'{app_id}' can transmit. {ENABLE_TX}"
     if app_id in BLOCKED_APPS:
-        return f"'{app_id}' {BLOCKED_APPS[app_id]}. Run it by hand on the device."
+        return f"'{app_id}' {BLOCKED_APPS[app_id]}."
     return None
 
 
@@ -104,6 +105,8 @@ def check_command(line: str, allow_tx: bool, allow_dangerous: bool) -> str | Non
         return f"'{name}' needs several steps. Use the file tools instead."
     if name == "unlink":
         return "Use the delete_file tool to delete files."
+    if name == "asyncmsg" and "enable" in line.split()[1:]:
+        return "'asyncmsg enable' sends unsolicited messages that break command replies; leave it off."
     if name in DANGEROUS_COMMANDS and not allow_dangerous:
         return (
             f"'{name}' {DANGEROUS_COMMANDS[name]}. "

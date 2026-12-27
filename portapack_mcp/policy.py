@@ -1,0 +1,102 @@
+"""What Claude may do on the device.
+
+Receiving is always allowed. Transmitting and risky maintenance commands are off
+until the owner turns them on. Lists come from the firmware source, checked against 3.0.0.
+
+This is a guard rail, not a guarantee: it recognises transmit screens by their
+title. When nothing may go out over the air, use a dummy load.
+"""
+
+import re
+
+# Ids of the apps built into the firmware, used to split applist output.
+INTERNAL_APPS = {
+    "recon", "capture", "replay", "lookingglass", "audio", "adsbrx", "aprsrx", "aisrx", "odidrx",
+    "analogtv", "protoview", "blerx", "pocsag", "radiosonde", "search", "subghzd", "weather",
+    "bletx", "ooktx", "rdstx", "touchtune", "flippertx", "microphone", "filemanager", "freqman",
+    "iqtrim", "notepad",
+}
+
+# These can transmit but applist does not label them TX or TRX.
+TX_OUTSIDE_TX_MENU = {"replay", "remote", "battleship", "shoppingcart_lock", "wav_view"}
+
+# Refused even with transmit on: their only purpose is to disrupt other people's
+# devices, and running a jammer is illegal in most countries.
+NEVER = {"jammer", "blespam"}
+
+TX_TITLES = {
+    "2-Tone TX", "ADS-B TX", "ANT+ TX", "APRS TX", "Adult Toys", "BHT TX", "BLE Comm", "BLE TX",
+    "BLESpam", "Battleship", "Bug.K", "BurgerPgrTX", "CVS Spam", "Cart Lock", "Chat Config",
+    "EPIRB TX", "Edit Button", "FLEX Params", "FLEX TX", "File Share", "FlipperTx", "GPS L1 TX", "GPS Sim TX",
+    "Hopper", "Jammer TX", "KISS TNC", "KeeLoqTX", "Key fob TX", "LGE tool TX", "MDC-1200 TX",
+    "Microphone", "Morse TX", "OOK TX", "OOKBrute", "OOKEditor", "P25 TX", "POCSAG TX", "RDS TX", "RTTY",
+    "Recon setup", "Remote", "Replay", "SAME TX", "SSTV TX", "Security+", "Signal gen",
+    "Soundbrd TX", "Spec.Painter", "SubGhz Chat", "TEDI/LCR TX", "TPMS TX", "TV TX", "TouchTunes",
+    "VOR TX", "WAV viewer", "Wi-Fi TX",
+}
+# A receiver and a transmitter share this title.
+SHARED_TITLES = {"RTTY": "rtty_rx"}
+# Receive screens whose title is also the start of a transmit title.
+RX_TITLES = {"Morse", "Recon"}
+
+TX_COMMANDS = {"sendpocsag", "sendflex"}
+DANGEROUS_COMMANDS = {
+    "flash": "rewrites the firmware",
+    "dfu": "reboots into the bootloader",
+    "cpld_write": "rewrites the CPLD",
+    "cpld_info": "can reboot the device",
+    "cpld_read": "can reboot the device",
+    "write_memory": "changes raw memory",
+    "read_memory": "can crash the device on a bad address",
+    "pmemreset": "erases the device settings",
+    "settingsreset": "erases all app settings",
+    "hackrf": "leaves Mayhem until the reset button is pressed",
+    "sd_over_usb": "takes the serial connection away",
+    "reboot": "restarts the device",
+    "exit": "ends the shell",
+}
+
+ENABLE_TX = "Transmitting is turned off. The owner can turn it on by setting PORTAPACK_ALLOW_TX=1 for this server."
+
+
+def check_app(app_id: str, category: str, allow_tx: bool) -> str | None:
+    if app_id in NEVER:
+        return f"'{app_id}' is blocked: it only disrupts other people's devices."
+    if (category in ("TX", "TRX") or app_id in TX_OUTSIDE_TX_MENU) and not allow_tx:
+        return f"'{app_id}' can transmit. {ENABLE_TX}"
+    if app_id in ("sd_wipe", "hard_reset"):
+        return f"'{app_id}' erases data. Run it by hand on the device."
+    return None
+
+
+def check_screen(title: str | None, last_app: str | None, allow_tx: bool) -> str | None:
+    if not title:
+        return None
+    if title.startswith(("Jammer", "BLESpam")):
+        return f"'{title}' is blocked. Use back or home."
+    if title in ("Wipe SD Card", "Hard Reset", "Flash Utility"):
+        return f"'{title}' can erase data. Use it by hand on the device, or use back or home."
+    if allow_tx or title in RX_TITLES or SHARED_TITLES.get(title) == (last_app or ""):
+        return None
+    # The status bar cuts long titles to make room for icons.
+    cut = len(title) >= 5 and any(t.startswith(title) for t in TX_TITLES)
+    if title in TX_TITLES or cut or re.search(r"TX\b", title, re.I):
+        return f"'{title}' can transmit, so input is blocked here; back and home still work. {ENABLE_TX}"
+    return None
+
+
+def check_command(line: str, allow_tx: bool, allow_dangerous: bool) -> str | None:
+    name = (line.split() or [""])[0]
+    if name in TX_COMMANDS:
+        # These wait for raw bytes after the command, which shell() does not send.
+        return f"'{name}' is not available as a raw command. Use the app on screen instead."
+    if name in ("fread", "frb", "fwrite", "fwb", "fopen", "fclose", "fseek", "ftruncate", "notif"):
+        return f"'{name}' needs several steps. Use the file tools instead."
+    if name == "unlink":
+        return "Use the delete_file tool to delete files."
+    if name in DANGEROUS_COMMANDS and not allow_dangerous:
+        return (
+            f"'{name}' {DANGEROUS_COMMANDS[name]}. "
+            "The owner can allow it by setting PORTAPACK_ALLOW_DANGEROUS=1 for this server."
+        )
+    return None

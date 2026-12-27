@@ -1,0 +1,69 @@
+"""Command line access to the same driver, for scripts and quick checks."""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from .device import PortaPack, PortaPackError
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="portapack", description="Control a PortaPack over USB.")
+    p.add_argument("--port", default=os.environ.get("PORTAPACK_PORT"))
+    p.add_argument("--allow-tx", action="store_true", help="allow apps that transmit")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    sub.add_parser("apps")
+    sub.add_parser("screen", help="read the screen as text")
+    sub.add_parser("home")
+    sub.add_parser("back")
+    sub.add_parser("open").add_argument("app")
+    sub.add_parser("press").add_argument("buttons", nargs="+")
+    sub.add_parser("tune").add_argument("mhz", type=float)
+    s = sub.add_parser("shot", help="save a screenshot")
+    s.add_argument("file", type=Path)
+    s.add_argument("--full-color", action="store_true")
+    sub.add_parser("ls").add_argument("path", nargs="?", default="/")
+    g = sub.add_parser("get", help="copy a file from the SD card")
+    g.add_argument("path")
+    g.add_argument("local", type=Path)
+    sub.add_parser("sh", help="run a raw shell command").add_argument("words", nargs="+")
+    a = p.parse_args()
+
+    dev = PortaPack(a.port, allow_tx=a.allow_tx)
+    try:
+        match a.cmd:
+            case "status":
+                print(dev.status())
+            case "apps":
+                for app in dev.list_apps():
+                    print(f"{app.id:22} {app.name:16} {app.category}")
+            case "screen":
+                print(*dev.read_ui(), sep="\n")
+            case "home":
+                print(*dev.home(), sep="\n")
+            case "back":
+                print(*dev.back(), sep="\n")
+            case "open":
+                print(*dev.open_app(a.app), sep="\n")
+            case "press":
+                print(*dev.press(a.buttons), sep="\n")
+            case "tune":
+                print(dev.tune(round(a.mhz * 1_000_000)))
+            case "shot":
+                a.file.write_bytes(dev.screenshot(a.full_color))
+            case "ls":
+                print(*dev.list_dir(a.path), sep="\n")
+            case "get":
+                a.local.write_bytes(dev.download(a.path))
+            case "sh":
+                print(dev.shell(" ".join(a.words)))
+    except (PortaPackError, OSError) as e:
+        sys.exit(f"Error: {e}")
+    finally:
+        dev.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -673,15 +673,15 @@ class PortaPack:
             raise PortaPackError(reason)
         with self._lock:
             self.connect()
-            assert self._serial is not None
-            port = self._port or self._serial.port
             try:
                 self._write(b"reboot\r")
             except PortaPackError:
                 pass  # The device resets before it can answer.
             time.sleep(0.15)  # Let the command leave before closing the port.
             self.close()
-            self._port = port
+            # Do not pin the old serial path: after re-enumeration macOS can give
+            # the CDC port a different /dev/cu.usbmodem* name. Leave _port as the
+            # caller set it (None means find_port() on every retry).
             deadline = time.monotonic() + timeout
             last: Exception | None = None
             while time.monotonic() < deadline:

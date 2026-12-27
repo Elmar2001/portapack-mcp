@@ -40,6 +40,14 @@ MAX_ARGS = 6
 # setfreq parses with a 32-bit atol().
 MAX_SETFREQ_HZ = 2**31 - 1
 
+# M0 "core" memory (the number sysinfo calls "M0 heap") is a bump allocator:
+# freed heap blocks are reused inside the heap, but core memory is never returned
+# to the pool. A fresh Mayhem 3.0.0 boot has only about 30 KB. These heavy apps
+# need about 25 KB in one go and crash with "Guru Meditation ... out of memory"
+# (freezing the shell) if anything else has already expanded the heap.
+HEAVY_APPS = {"epirb_rx": 26_000, "lrpt_rx": 26_000}
+MIN_CORE_FREE = 5_000
+
 BUTTONS = {
     "right": 1,
     "left": 2,
@@ -412,6 +420,26 @@ class PortaPack:
                 self._apps = parse_applist(self._run_ok("applist", 30), external)
             return self._apps
 
+    def core_free(self) -> int:
+        """Free M0 core memory in bytes (what sysinfo labels "M0 heap")."""
+        m = re.search(r"M0 heap:\s*(\d+)", self._run("sysinfo"))
+        if not m:
+            raise PortaPackError("Could not read M0 core memory from sysinfo.")
+        return int(m[1])
+
+    def _check_app_memory(self, app_id: str) -> None:
+        free = self.core_free()
+        need = HEAVY_APPS.get(app_id, MIN_CORE_FREE)
+        if free < need:
+            raise PortaPackError(
+                f"M0 core memory is low: {free} bytes free; '{app_id}' needs at least about {need}. "
+                "Mayhem's core allocator never returns memory to this pool, so opening a heavy app "
+                "after other apps can crash with 'Guru Meditation ... out of memory' and freeze the "
+                "shell. Reboot the PortaPack first (use the reboot tool with "
+                "PORTAPACK_ALLOW_DANGEROUS=1, or press its RESET button) and open this app before "
+                "anything else."
+            )
+
     def open_app(self, name: str) -> list[Element]:
         with self._lock:
             wanted = name.strip().lower()
@@ -425,6 +453,7 @@ class PortaPack:
             reason = policy.check_app(app.id, app.category, self.allow_tx)
             if reason:
                 raise PortaPackError(reason)
+            self._check_app_memory(app.id)
             self._last_app = None
             if self.legacy:
                 ui = self._open_from_menu(app)
@@ -599,17 +628,53 @@ class PortaPack:
 
     # --- status -----------------------------------------------------------
 
+    def reboot(self, timeout: float = 20) -> str:
+        """Restart the PortaPack and wait for the shell to come back."""
+        reason = policy.check_command("reboot", self.allow_tx, self.allow_dangerous)
+        if reason:
+            raise PortaPackError(reason)
+        with self._lock:
+            self.connect()
+            assert self._serial is not None
+            port = self._port or self._serial.port
+            try:
+                self._write(b"reboot\r")
+            except PortaPackError:
+                pass  # The device resets before it can answer.
+            time.sleep(0.15)  # Let the command leave before closing the port.
+            self.close()
+            self._port = port
+            deadline = time.monotonic() + timeout
+            last: Exception | None = None
+            while time.monotonic() < deadline:
+                time.sleep(0.5)
+                try:
+                    self.connect()
+                    self._last_app = None
+                    return self.status()
+                except PortaPackError as e:
+                    last = e
+                    self.close()
+            raise PortaPackError(f"The PortaPack did not come back after reboot: {last}")
+
     def status(self) -> str:
         with self._lock:
             ui = self.read_ui()
-            return "\n\n".join(
-                [
-                    f"Screen: {self.title(ui) or 'home or a full-screen app'}",
-                    self._run("info"),
-                    self._run("sysinfo"),
-                    self._run("radioinfo"),
-                ]
-            )
+            sysinfo = self._run("sysinfo")
+            parts = [
+                f"Screen: {self.title(ui) or 'home or a full-screen app'}",
+                self._run("info"),
+                sysinfo,
+                self._run("radioinfo"),
+            ]
+            m = re.search(r"M0 heap:\s*(\d+)", sysinfo)
+            if m and int(m[1]) < 8_000:
+                parts.append(
+                    f"Memory note: M0 core free is only {m[1]} bytes. Mayhem's core allocator never "
+                    "shrinks; reboot before opening another app. The heavy apps epirb_rx and lrpt_rx "
+                    "need about 26,000 bytes free and only work reliably just after a reboot."
+                )
+            return "\n\n".join(parts)
 
 
 def parse_applist(out: str, external: set[str]) -> list[App]:

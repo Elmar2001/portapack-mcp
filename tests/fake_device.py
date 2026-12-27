@@ -20,11 +20,12 @@ INTERNAL = [
 EXTERNAL = [
     ("adsbrx", "ADS-B", "RX"), ("jammer", "Jammer", "TX"), ("tetris", "Tetris", ""),
     ("rtty_rx", "RTTY", "RX"), ("rtty_tx", "RTTY", "TX"), ("scanner", "Scanner", "RX"),
+    ("lrpt_rx", "LRPT RX", "RX"), ("epirb_rx", "EPIRB RX", "RX"),
 ]  # fmt: skip
 TITLES = {
     "audio": "Audio RX", "pocsag": "POCSAG RX", "bletx": "BLE TX", "microphone": "Microphone",
     "replay": "Replay", "recon": "Recon", "adsbrx": "ADS-B RX", "jammer": "Jammer TX",
-    "rtty_rx": "RTTY", "rtty_tx": "RTTY",
+    "rtty_rx": "RTTY", "rtty_tx": "RTTY", "lrpt_rx": "LRPT RX", "epirb_rx": "EPIRB RX",
 }  # fmt: skip
 
 
@@ -45,6 +46,7 @@ class FakeDevice:
         self.app = None
         self.menu = None
         self.focus = 0
+        self.heap = 30000
         self.freq = 100_000_000
         self.typed = ""
         self.log = []
@@ -99,7 +101,13 @@ class FakeDevice:
             self.out("USB RX Packet:    512\r\n")
 
     def do_sysinfo(self):
-        self.out("M0 heap: 30000\r\nuptime: 12\r\n")
+        self.out(f"M0 heap: {self.heap}\r\nuptime: 12\r\n")
+
+    def do_reboot(self):
+        self.app = self.menu = None
+        self.focus = 0
+        self.heap = 30000
+        self.out("ok\r\n")
 
     def do_radioinfo(self):
         self.out(f"receiver_model.target_frequency: {self.freq}\r\nreceiver_model.sampling_rate: 3072000\r\n")

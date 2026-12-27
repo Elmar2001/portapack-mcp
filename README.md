@@ -8,12 +8,23 @@ copy files from the SD card. No firmware change is needed.
 compiled and run on a computer, and tried on a HackRF One with Mayhem 3.0.0 (23 December 2026
 build). Status, screenshots, app menus, tuning, reading logs and verified file upload/download
 all worked over USB. Opening the **Fox hunt** app (`foxhunt_rx`) from the Receive menu froze the
-tested device: the shell stopped answering until the device was reset. Older firmware may lack
-some commands.
+tested device: the shell stopped answering until the device was reset. **EPIRB RX** (`epirb_rx`)
+and **Meteor LRPT RX** (`lrpt_rx`) do the same when another app has already used part of the
+small M0 core pool: they work straight after a reboot but need about 25 KB free. The server now
+checks M0 core memory before opening an app, refuses clearly instead of freezing, and can reboot
+the device over USB when `PORTAPACK_ALLOW_DANGEROUS=1`. Older firmware may lack some commands.
 
 **On 3.0.0**, the server works around three faults that later nightlies fixed. It sends USB data in
 64 byte pieces, because larger writes from a Mac hang the device. It opens apps from the menus,
 because the `appstart` command can crash large apps. It checks downloads and repeats damaged ones.
+
+**M0 core memory:** `sysinfo` calls the free part of Mayhem's non-shrinking core allocator
+`M0 heap`. It starts at about 30 KB on a fresh boot and is never returned after use. Cycling
+through different apps raises the high-water mark; opening the same app again reuses its freed
+blocks. Once it is low, a heavy app cannot get a large enough contiguous block and the device
+stops with `Guru Meditation ... out of memory`. The server refuses to open an app when core
+memory is too low (and requires about 26 KB for `epirb_rx` and `lrpt_rx`), includes a warning in
+`status`, and provides `reboot_device` for recovery when dangerous commands are enabled.
 
 ## Set up on a Mac
 
@@ -52,7 +63,7 @@ Environment variables, passed with `claude mcp add -e NAME=value`:
 | Name | Default | Effect |
 | --- | --- | --- |
 | `PORTAPACK_ALLOW_TX` | off | Allows apps that transmit |
-| `PORTAPACK_ALLOW_DANGEROUS` | off | Allows raw commands that flash, reset or write memory |
+| `PORTAPACK_ALLOW_DANGEROUS` | off | Allows raw commands that flash, reset or write memory, and the `reboot_device` tool / `portapack reboot` |
 | `PORTAPACK_PORT` | found by USB id | Serial port, for example `/dev/cu.usbmodem1101` |
 
 With transmit off, apps that can transmit do not open, and button presses are refused on their
@@ -72,10 +83,12 @@ range check as `tune`, and `asyncmsg enable` is always refused because it breaks
   currently has focus. Check `read_screen` first, and expect this on screens with no focused text field.
 - `open_app` refuses **Fox hunt** (`foxhunt_rx`): on the tested Mayhem 3.0.0 device it halted the
   M0 with "Guru Meditation ... out of memory" and the shell stopped answering until a reset.
-  If the screen shows **Guru Meditation** or a stack dump, press **LEFT** to leave the stack dump,
-  then press the device's **RESET** button or power-cycle it (unplug USB and the battery, wait a
-  few seconds, plug back in). Do not hold DFU while powering on unless you mean to reflash. The
-  server reconnects on its next command.
+  `epirb_rx` and `lrpt_rx` are not blocked, but need a fresh boot (about 26,000 bytes of M0 core
+  free); the memory check refuses them otherwise. If the screen shows **Guru Meditation** or a
+  stack dump, press **LEFT** to leave the stack dump, then use `reboot_device` (with dangerous
+  commands enabled) or press the device's **RESET** button / power-cycle it (unplug USB and the
+  battery, wait a few seconds, plug back in). Do not hold DFU while powering on unless you mean
+  to reflash. The server reconnects on its next command.
 
 ## Development
 

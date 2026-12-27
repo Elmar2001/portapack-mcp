@@ -31,7 +31,7 @@ def test_crc_check_value():
 
 def test_applist_with_missing_line_breaks(pp):
     apps = {a.id: (a.name, a.category) for a in pp.list_apps()}
-    assert len(apps) == 15
+    assert len(apps) == 17
     assert apps["recon"] == ("Recon", "OTHER")
     assert apps["lookingglass"] == ("Looking Glass", "OTHER")
     assert apps["audio"] == ("Audio", "RX")
@@ -244,6 +244,45 @@ def test_allow_tx():
     pp.close()
 
 
+def test_core_memory_guard_blocks_apps_when_low(pp, fake):
+    pp.connect()
+    fake.heap = 1000
+    with pytest.raises(PortaPackError, match="M0 core memory is low"):
+        pp.open_app("audio")
+    assert fake.app is None
+    assert "Memory note: M0 core free is only 1000 bytes" in pp.status()
+
+
+def test_heavy_apps_need_a_fresh_boot(pp, fake):
+    pp.connect()
+    fake.heap = 20000
+    with pytest.raises(PortaPackError, match="lrpt_rx.*26000"):
+        pp.open_app("lrpt_rx")
+    assert fake.app is None
+    fake.heap = 30000
+    pp.open_app("lrpt_rx")
+    assert fake.app == "lrpt_rx"
+    pp.home()
+    fake.heap = 30000
+    pp.open_app("epirb_rx")
+    assert fake.app == "epirb_rx"
+
+
+def test_reboot_needs_dangerous_flag(pp):
+    with pytest.raises(PortaPackError, match="PORTAPACK_ALLOW_DANGEROUS"):
+        pp.reboot()
+
+
+def test_reboot_reconnects(fake):
+    pp = PortaPack(fake.port, allow_dangerous=True)
+    try:
+        out = pp.reboot()
+        assert "Kernel:" in out
+        assert pp.shell("rtcget").startswith("Current time")
+    finally:
+        pp.close()
+
+
 @pytest.mark.parametrize("cmd", ["flash /x.bin", "write_memory 0x0 0x1", "pmemreset yes", "sendpocsag 1 5", "unlink /a", "hackrf"])
 def test_raw_shell_blocks(pp, fake, cmd):
     with pytest.raises(PortaPackError):
@@ -260,7 +299,7 @@ def test_mcp_end_to_end(fake, monkeypatch):
     async def run():
         async with Client(server.mcp) as c:
             tools = {t.name: t for t in (await c.list_tools()).tools}
-            assert len(tools) == 17
+            assert len(tools) == 18
             assert tools["read_screen"].annotations.read_only_hint is True
             r = await c.call_tool("open_app", {"name": "audio"})
             assert "> [FrequencyField]" in r.content[0].text
@@ -268,6 +307,8 @@ def test_mcp_end_to_end(fake, monkeypatch):
             assert r.content[0].mime_type == "image/png"
             r = await c.call_tool("open_app", {"name": "bletx"})
             assert r.is_error and "PORTAPACK_ALLOW_TX" in r.content[0].text
+            r = await c.call_tool("reboot_device", {})
+            assert r.is_error and "PORTAPACK_ALLOW_DANGEROUS" in r.content[0].text
 
     anyio.run(run)
     server.device.close()

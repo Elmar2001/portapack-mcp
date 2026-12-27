@@ -12,6 +12,7 @@ def main() -> None:
     p = argparse.ArgumentParser(prog="portapack", description="Control a PortaPack over USB.")
     p.add_argument("--port", default=os.environ.get("PORTAPACK_PORT"))
     p.add_argument("--allow-tx", action="store_true", help="allow apps that transmit")
+    p.add_argument("--allow-dangerous", action="store_true", help="allow reboot and other maintenance")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("apps")
@@ -28,10 +29,15 @@ def main() -> None:
     g = sub.add_parser("get", help="copy a file from the SD card")
     g.add_argument("path")
     g.add_argument("local", type=Path)
+    u = sub.add_parser("put", help="copy a file to the SD card and verify it")
+    u.add_argument("local", type=Path)
+    u.add_argument("path")
+    sub.add_parser("rm", help="delete a file from the SD card").add_argument("path")
+    sub.add_parser("reboot", help="restart the PortaPack and wait for it to return")
     sub.add_parser("sh", help="run a raw shell command").add_argument("words", nargs="+")
     a = p.parse_args()
 
-    dev = PortaPack(a.port, allow_tx=a.allow_tx)
+    dev = PortaPack(a.port, allow_tx=a.allow_tx, allow_dangerous=a.allow_dangerous)
     try:
         match a.cmd:
             case "status":
@@ -57,6 +63,14 @@ def main() -> None:
                 print(*dev.list_dir(a.path), sep="\n")
             case "get":
                 a.local.write_bytes(dev.download(a.path))
+            case "put":
+                dev.write_file(a.path, a.local.read_bytes())
+                print(f"Wrote {a.path}; checksum matches.")
+            case "rm":
+                dev.delete_file(a.path)
+                print(f"Deleted {a.path}")
+            case "reboot":
+                print(dev.reboot())
             case "sh":
                 print(dev.shell(" ".join(a.words)))
     except (PortaPackError, OSError) as e:

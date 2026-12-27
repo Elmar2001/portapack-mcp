@@ -121,6 +121,12 @@ def home() -> str:
     return _screen(_do(device.home))
 
 
+@mcp.tool(annotations=DESTROY)
+def reboot_device() -> str:
+    """Restart the PortaPack. Clears M0 core memory when it is low; needs PORTAPACK_ALLOW_DANGEROUS=1."""
+    return _do(device.reboot)
+
+
 @mcp.tool(annotations=WRITE)
 def tune(mhz: float) -> str:
     """Set the receive frequency in MHz, up to 2147. The open app must support it (Audio, Capture, POCSAG...)."""

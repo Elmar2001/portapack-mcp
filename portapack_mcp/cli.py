@@ -14,6 +14,7 @@ def main() -> None:
     p.add_argument("--allow-tx", action="store_true", help="allow apps that transmit")
     p.add_argument("--allow-dangerous", action="store_true", help="allow reboot and other maintenance")
     p.add_argument("--tx-apps", default=os.environ.get("PORTAPACK_TX_APPS"), help="comma-separated ids allowed to transmit")
+    p.add_argument("--allow-jammer", action="store_true", help="allow the Jammer app as well as transmit apps")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("apps")
@@ -39,7 +40,7 @@ def main() -> None:
     a = p.parse_args()
 
     tx_apps = {x.strip() for x in a.tx_apps.split(",") if x.strip()} if a.tx_apps else None
-    dev = PortaPack(a.port, allow_tx=a.allow_tx, allow_dangerous=a.allow_dangerous, allow_tx_apps=tx_apps)
+    dev = PortaPack(a.port, allow_tx=a.allow_tx, allow_dangerous=a.allow_dangerous, allow_tx_apps=tx_apps, allow_jammer=a.allow_jammer)
     try:
         match a.cmd:
             case "status":

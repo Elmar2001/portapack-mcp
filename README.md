@@ -147,15 +147,15 @@ JSON or TOML config.
 
 | Name | Default | Effect |
 | --- | --- | --- |
-| `PORTAPACK_ALLOW_TX` | off | Allows apps that transmit (Jammer and BLESpam stay refused) |
+| `PORTAPACK_ALLOW_TX` | off | Allows apps that transmit (Jammer additionally needs `PORTAPACK_ALLOW_JAMMER=1`; BLESpam stays refused) |
+| `PORTAPACK_ALLOW_JAMMER` | off | With `PORTAPACK_ALLOW_TX=1`, allows the Jammer app too (BLESpam stays refused) |
 | `PORTAPACK_TX_APPS` | all TX apps | With transmit on, comma-separated ids that may transmit, for example `bletx,adsbtx`. Other TX apps are refused and their screens are input-guarded |
 | `PORTAPACK_ALLOW_DANGEROUS` | off | Allows raw commands that flash, reset or write memory, and the `reboot_device` tool / `portapack reboot` |
 | `PORTAPACK_PORT` | found by USB id | Serial port, for example `/dev/cu.usbmodem1101` |
 
 With transmit off, apps that can transmit do not open, and button presses are refused on their
 screens. This works by recognising app names and screen titles, so treat it as a guard rail and
-not a guarantee. Recon can retransmit if you turned on its repeater mode yourself. The Jammer and
-BLESpam apps stay blocked either way. Raw `setfreq` goes through the same screen guard and 32-bit
+not a guarantee. Recon can retransmit if you turned on its repeater mode yourself. Jammer additionally needs `PORTAPACK_ALLOW_JAMMER=1`; BLESpam stays blocked either way. Raw `setfreq` goes through the same screen guard and 32-bit
 range check as `tune`, and `asyncmsg enable` is always refused because it breaks command replies.
 
 ## Known limits

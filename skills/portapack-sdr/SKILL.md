@@ -28,7 +28,9 @@ radio state and free M0 core memory.
    - Even with transmit enabled, opening a TX app is not permission to transmit. Do not press
      START, select a Start button, tap a transmit button, or send a command that radiates unless
      the user explicitly asked for that transmission.
-   - Jammer and BLESpam are blocked on purpose; do not try to bypass the policy.
+   - Jammer and BLESpam are blocked on purpose. Jammer requires `PORTAPACK_ALLOW_JAMMER=1`
+     as well as `PORTAPACK_ALLOW_TX=1` (and, if set, an entry in `PORTAPACK_TX_APPS`); BLESpam
+     stays blocked. Do not try to bypass the policy.
    - Remind the user that jamming, spoofing and unlicensed transmission are illegal in most
      countries and that an antenna or dummy load should be connected.
 3. **Dangerous operations stay off.** Flash, DFU, CPLD, memory writes, settings resets and

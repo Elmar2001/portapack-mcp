@@ -244,6 +244,28 @@ def test_allow_tx():
     pp.close()
 
 
+def test_allow_jammer_opt_in():
+    fake = FakeDevice()
+    pp = PortaPack(fake.port, allow_tx=True)
+    pp.connect()
+    with pytest.raises(PortaPackError, match="blocked"):
+        pp.open_app("jammer")
+    fake.app = "jammer"
+    with pytest.raises(PortaPackError, match="blocked"):
+        pp.press(["select"])
+    pp.close()
+
+    pp = PortaPack(fake.port, allow_tx=True, allow_jammer=True)
+    try:
+        pp.open_app("jammer")
+        assert fake.app == "jammer"
+        pp.press(["select"])
+        pp.home()
+        assert "blocked" in (policy.check_app("blespam", "TX", True, True) or "")
+    finally:
+        pp.close()
+
+
 def test_tx_allowlist():
     fake = FakeDevice()
     pp = PortaPack(fake.port, allow_tx=True, allow_tx_apps={"bletx"})

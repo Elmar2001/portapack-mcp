@@ -136,10 +136,12 @@ class PortaPack:
         allow_tx: bool = False,
         allow_dangerous: bool = False,
         allow_tx_apps: set[str] | None = None,
+        allow_jammer: bool = False,
     ):
         self._port = port
         self.allow_tx = allow_tx
         self.allow_dangerous = allow_dangerous
+        self.allow_jammer = allow_jammer
         self.allow_tx_apps = {a.strip().lower() for a in allow_tx_apps if a.strip()} if allow_tx_apps is not None else None
         self._serial: serial.Serial | None = None
         self._lock = threading.RLock()
@@ -353,7 +355,7 @@ class PortaPack:
     def _guard_input(self) -> None:
         """Refuse input that could key the transmitter."""
         title = self.title(self.read_ui())
-        reason = policy.check_screen(title, self._last_app, self.allow_tx, self.allow_tx_apps)
+        reason = policy.check_screen(title, self._last_app, self.allow_tx, self.allow_tx_apps, self.allow_jammer)
         if reason:
             raise PortaPackError(reason)
 
@@ -478,7 +480,7 @@ class PortaPack:
             if app is None:
                 near = [a.id for a in apps if wanted in a.id.lower() or wanted in a.name.lower()]
                 raise PortaPackError(f"No app called '{name}'." + (f" Close matches: {', '.join(near)}" if near else ""))
-            reason = policy.check_app(app.id, app.category, self.allow_tx)
+            reason = policy.check_app(app.id, app.category, self.allow_tx, self.allow_jammer)
             if reason:
                 raise PortaPackError(reason)
             if self.allow_tx and self.allow_tx_apps is not None:

@@ -52,6 +52,7 @@ device = PortaPack(
     allow_tx=_flag("PORTAPACK_ALLOW_TX"),
     allow_dangerous=_flag("PORTAPACK_ALLOW_DANGEROUS"),
     allow_tx_apps=_app_list("PORTAPACK_TX_APPS"),
+    allow_jammer=_flag("PORTAPACK_ALLOW_JAMMER"),
 )
 
 

@@ -70,8 +70,8 @@ DANGEROUS_COMMANDS = {
 ENABLE_TX = "Transmitting is turned off. The owner can turn it on by setting PORTAPACK_ALLOW_TX=1 for this server."
 
 
-def check_app(app_id: str, category: str, allow_tx: bool) -> str | None:
-    if app_id in NEVER:
+def check_app(app_id: str, category: str, allow_tx: bool, allow_jammer: bool = False) -> str | None:
+    if app_id in NEVER and not (app_id == "jammer" and allow_jammer):
         return f"'{app_id}' is blocked: it only disrupts other people's devices."
     if (category in ("TX", "TRX") or app_id in TX_OUTSIDE_TX_MENU) and not allow_tx:
         return f"'{app_id}' can transmit. {ENABLE_TX}"
@@ -85,10 +85,11 @@ def check_screen(
     last_app: str | None,
     allow_tx: bool,
     allow_tx_apps: set[str] | None = None,
+    allow_jammer: bool = False,
 ) -> str | None:
     if not title:
         return None
-    if title.startswith(("Jammer", "BLESpam")):
+    if title.startswith("BLESpam") or (title.startswith("Jammer") and not allow_jammer):
         return f"'{title}' is blocked. Use back or home."
     if title in ("Wipe SD Card", "Hard Reset", "Flash Utility", "SD over USB"):
         return f"'{title}' can erase data or cut the USB connection. Use it by hand on the device, or use back or home."

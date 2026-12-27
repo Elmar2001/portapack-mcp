@@ -1,4 +1,4 @@
-"""MCP server: exposes a PortaPack to Claude as tools."""
+"""MCP server: exposes a PortaPack to any MCP-capable AI client as tools."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""What Claude may do on the device.
+"""What an AI client may do on the device.
 
 Receiving is always allowed. Transmitting and risky maintenance commands are off
 until the owner turns them on. Lists come from the firmware source, checked against 3.0.0.

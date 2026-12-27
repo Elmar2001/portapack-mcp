@@ -1,8 +1,10 @@
 # portapack-mcp
 
-Lets Claude drive a PortaPack running [Mayhem](https://github.com/portapack-mayhem/mayhem-firmware)
-over its USB cable: start apps, read the screen, press buttons, tune, take screenshots and
-copy files from the SD card. No firmware change is needed.
+Lets any MCP-capable AI client (Claude Code / Claude Desktop, Codex, OpenCode, Cursor, Cline,
+Continue and other stdio MCP hosts) drive a PortaPack running
+[Mayhem](https://github.com/portapack-mayhem/mayhem-firmware) over its USB cable: start apps, read
+the screen, press buttons, tune, take screenshots and copy files from the SD card. No firmware
+change is needed.
 
 **Status:** checked against the shell code of Mayhem 3.0.0 and of the 25 December 2026 nightly,
 compiled and run on a computer, and tried on a HackRF One with Mayhem 3.0.0 (23 December 2026
@@ -26,53 +28,122 @@ stops with `Guru Meditation ... out of memory`. The server refuses to open an ap
 memory is too low (and requires about 26 KB for `epirb_rx` and `lrpt_rx`), includes a warning in
 `status`, and provides `reboot_device` for recovery when dangerous commands are enabled.
 
-## Set up on a Mac
+## Set up on a Mac (or Linux)
 
-1. Install [uv](https://docs.astral.sh/uv/): `brew install uv`
-2. Plug the PortaPack in with a data cable, switched on and in normal mode, not HackRF mode.
-   Close Mayhem Hub, because only one program can use the port.
-3. Check the connection from this folder:
+1. Install [uv](https://docs.astral.sh/uv/) on macOS with `brew install uv` (on Linux use your
+   package manager or the official `uv` installer).
+2. Plug the PortaPack in with a data cable, switched on and in normal Mayhem mode, not HackRF
+   mode. Close Mayhem Hub or anything else using the serial port.
+3. Clone and check the connection:
 
    ```
+   git clone https://github.com/Elmar2001/portapack-mcp.git
+   cd portapack-mcp
    uv run portapack status
    uv run portapack shot screen.png
    ```
 
-4. Add it to Claude Code:
+4. Register the MCP server with your client. Use the full path that `which uv` prints when a
+   client does not inherit your shell `PATH` (common on macOS with Claude Desktop).
 
-   ```
-   claude mcp add --scope user portapack -- uv run --directory "$PWD" portapack-mcp
-   ```
+### Claude Code
 
-   For the Claude desktop app, add this under `mcpServers` in `claude_desktop_config.json`.
-   Use the full path that `which uv` prints:
+```
+claude mcp add --scope user portapack -- uv run --directory "$PWD" portapack-mcp
+```
 
-   ```json
-   "portapack": {
-     "command": "/opt/homebrew/bin/uv",
-     "args": ["run", "--directory", "/full/path/to/portapack-mcp", "portapack-mcp"]
-   }
-   ```
+### Claude Desktop, Cursor, Cline and other `mcpServers` clients
+
+Add this under `mcpServers` in the client's JSON config:
+
+```json
+"portapack": {
+  "command": "/opt/homebrew/bin/uv",
+  "args": ["run", "--directory", "/full/path/to/portapack-mcp", "portapack-mcp"]
+}
+```
+
+### Codex CLI
+
+```
+codex mcp add portapack -- uv run --directory "$PWD" portapack-mcp
+```
+
+Or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.portapack]
+command = "uv"
+args = ["run", "--directory", "/full/path/to/portapack-mcp", "portapack-mcp"]
+```
+
+Add environment variables (for example `--env PORTAPACK_ALLOW_TX=1` on the command line) to an
+optional `[mcp_servers.portapack.env]` table:
+
+```toml
+[mcp_servers.portapack.env]
+PORTAPACK_ALLOW_TX = "0"
+```
+
+### OpenCode
+
+```
+opencode mcp add --global portapack -- uv run --directory "$PWD" portapack-mcp
+```
+
+Or in `opencode.json` (OpenCode v2 uses `mcp.servers`; older versions use `mcp` directly — the
+command above writes the right shape for your version):
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "portapack": {
+        "type": "local",
+        "command": ["uv", "run", "--directory", "/full/path/to/portapack-mcp", "portapack-mcp"],
+        "environment": { "PORTAPACK_ALLOW_TX": "0" }
+      }
+    }
+  }
+}
+```
+
+### Any other MCP host
+
+The server is a standard stdio MCP server. Run it with any of these equivalent commands:
+
+```
+uv run --directory /full/path/to/portapack-mcp portapack-mcp
+/full/path/to/portapack-mcp/.venv/bin/portapack-mcp
+uv run --directory /full/path/to/portapack-mcp python -m portapack_mcp
+```
 
 Then ask, for example, "Open the ADS-B app on my PortaPack and tell me what planes you see."
 
-## Claude skill
+## Universal skill (Claude, Codex, OpenCode and other Agent Skills hosts)
 
-A skill for operating the device safely is included at `.claude/skills/portapack-sdr/SKILL.md`.
-Claude Code finds it automatically when working in this repository. To use it in every project,
-copy it into your personal skills folder:
+A portable operator skill is included at `skills/portapack-sdr/SKILL.md` (same Agent Skills format
+used by Claude Code, Codex and OpenCode). `.claude/skills/portapack-sdr` is a symlink to it so
+Claude Code finds it inside this repository. Copy the skill into the folder your host reads:
 
 ```
-cp -r .claude/skills/portapack-sdr ~/.claude/skills/
+mkdir -p ~/.claude/skills ~/.codex/skills ~/.config/opencode/skills
+cp -r skills/portapack-sdr ~/.claude/skills/
+cp -r skills/portapack-sdr ~/.codex/skills/
+cp -r skills/portapack-sdr ~/.config/opencode/skills/
 ```
 
-It covers the receive-first workflow, transmit and dark-app rules, the M0 core-memory limit,
-preset/file handling and frozen-device recovery. The MCP server exposes the tools; the skill
-teaches the model when and how to use them.
+For hosts that read repository instructions, `AGENTS.md` at the root carries the short version
+and points to the skill. The skill covers the receive-first workflow, transmit and dark-app rules,
+the M0 core-memory limit, preset/file handling and frozen-device recovery. The MCP server exposes
+the tools; the skill teaches the model when and how to use them.
 
 ## Settings
 
-Environment variables, passed with `claude mcp add -e NAME=value`:
+Environment variables. Pass them with `-e NAME=value` for `claude mcp add`, `--env NAME=value`
+for `codex mcp add` and `opencode mcp add`, or in the `env` / `environment` block of your client's
+JSON or TOML config.
 
 | Name | Default | Effect |
 | --- | --- | --- |
@@ -90,7 +161,7 @@ range check as `tune`, and `asyncmsg enable` is always refused because it breaks
 ## Known limits
 
 - Tables of decoded signals, waterfalls, file lists and pop-ups have no text form in the
-  firmware. Claude reads those from screenshots.
+  firmware. The model reads those from screenshots.
 - `tune` stops at 2147 MHz because the firmware parses the number as 32 bits. Higher
   frequencies have to be set on screen.
 - Some apps ignore `tune`; the tool reports that when it happens.

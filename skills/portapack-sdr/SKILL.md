@@ -16,6 +16,7 @@ radio state and free M0 core memory.
 - The device must be in **normal Mayhem mode**, not HackRF mode, on a USB data cable.
 - Only one program can hold the serial port. If the server says it cannot open the port, tell the
   user to close Mayhem Hub or any other browser tab / terminal using it.
+- If the server cannot connect, `doctor` says why and which program holds the port.
 - If no device is found, say so and stop; do not retry changing settings or flashing anything.
 
 ## Safety rules
@@ -83,19 +84,24 @@ Check `read_screen` first; prefer letters and digits when filling a field.
 - **Audio / FM:** `open_app("audio")`, `tune(98.5)` (MHz, up to 2147), `read_screen`.
   If `tune` reports the app ignored it, the frequency did not change.
 - **ADS-B:** `open_app("adsbrx")`, wait, `screenshot` for the aircraft table. For logs, turn on
-  Log in the app, wait, `home`, then `list_files("/LOGS")` and `read_file("/LOGS/ADSB.TXT")`.
+  Log in the app, wait, `home`, then `read_log("ADSB")`, which gives one row per aircraft.
 - **POCSAG / APRS / AIS / Weather:** open the app, read the screen, wait for text with
   `wait_for_text` when appropriate. Tables are not accessible as text — take a screenshot.
 - **Looking Glass / Recon / Scanner:** open, read the focused field, explain the settings. Do not
   change frequencies blindly.
-- **Logs:** read only the tail with `read_file(path, tail_bytes=...)`; do not read a log while its
-  app is still writing it.
+- **Logs:** `read_log()` lists them and `read_log(name)` gives short rows; `contains` filters. Do not
+  read a log while its app is still writing it. `read_file` gives the text as it is.
+- **Recordings:** record with `open_app("capture")`, go `home`, then `analyze_recording()` lists them.
+  `analyze_recording(name)` gives signals and a waterfall in about 2 seconds. A long recording gives
+  an overview first; use `start` and `seconds` for a part in full, which finds bursts. `wav_path`,
+  `mode` and `listen_mhz` save the sound of one channel. Report the numbers as measured, and do not
+  guess what a signal is from its frequency alone.
 
 Operating example:
 
 ```text
-status -> open_app("adsbrx") -> read_screen -> screenshot -> home -> list_files("/LOGS")
--> read_file("/LOGS/ADSB.TXT", 20000) -> report what the log actually contains
+status -> open_app("adsbrx") -> read_screen -> screenshot -> home -> read_log("ADSB")
+-> report what the log actually contains
 ```
 
 ## Transmit and dark-practice apps
@@ -136,7 +142,7 @@ belong at the card root: `FREQMAN/`, `HOPPER/`, `LOOKINGGLASS/`, `WIFISSID/`, `P
 ## Quick tool reference
 
 - Read: `status`, `read_screen`, `screenshot`, `list_apps`, `list_files`, `read_file`,
-  `wait_seconds`, `wait_for_text`
+  `read_log`, `analyze_recording`, `wait_seconds`, `wait_for_text`, `doctor`
 - Input: `open_app`, `press`, `touch`, `type_text`, `back`, `home`, `tune`
 - Files: `download`, `upload`, `delete_file`
 - Maintenance: `reboot_device` (needs dangerous enabled), `shell` (raw shell, guarded)

@@ -182,9 +182,9 @@ class PortaPack:
 
         tx_timeout: leave a transmit screen this many seconds after the last input there,
         so that a client that stops or forgets does not leave the transmitter on."""
-        self._tx_timeout = tx_timeout
+        self.tx_timeout = tx_timeout
         self._tx_timer: threading.Timer | None = None
-        self._port = port
+        self.port = port
         self._idle_release = idle_release
         self._idle_timer: threading.Timer | None = None
         self._last_use = 0.0
@@ -210,7 +210,7 @@ class PortaPack:
         with self._lock:
             if self._serial is not None:
                 return
-            port = self._port or find_port()
+            port = self.port or find_port()
             try:
                 self._serial = serial.Serial(port, 115200, timeout=0.05, write_timeout=5, exclusive=True)
             except (serial.SerialException, OSError) as e:
@@ -373,12 +373,12 @@ class PortaPack:
 
     def _limit_tx(self, seconds: float | None = None, attempts: int = 3) -> None:
         """Start the time limit again. Called for input on a transmit screen."""
-        if not self._tx_timeout:
+        if not self.tx_timeout:
             return
         with self._lock:
             if self._tx_timer is not None:
                 self._tx_timer.cancel()
-            timer = threading.Timer(seconds or self._tx_timeout, lambda: self._tx_expired(timer, attempts))
+            timer = threading.Timer(seconds or self.tx_timeout, lambda: self._tx_expired(timer, attempts))
             timer.daemon = True
             self._tx_timer = timer
             timer.start()
@@ -905,23 +905,30 @@ class PortaPack:
             if offset < 0:
                 offset = max(0, total + offset)
             size = max(0, min(total - offset, total if size is None else size))
-            if size == 0:
-                return b""
+            return self.read_parts(path, [(offset, size)])[0] if size else b""
+
+    def read_parts(self, path: str, parts: list[tuple[int, int]]) -> list[bytes]:
+        """Read several (offset, size) parts of one file, which must exist and be long enough."""
+        path = self._path(path)
+        with self._lock:
             self._open_file(path)
             try:
-                self._run_ok(f"fseek {offset}")
-                out = bytearray()
-                while len(out) < size:
-                    n = min(65536, size - len(out))
-                    line = f"frb {n}"
-                    self._write(self._check_line(line))
-                    self._read_exact(len(line) + 2)  # echo
-                    out += self._read_exact(n)
-                    self._read_until_prompt(5)
-                return bytes(out)
+                return [self._read_part(offset, size) for offset, size in parts]
             finally:
                 if self._serial is not None:
                     self._run("fclose")
+
+    def _read_part(self, offset: int, size: int) -> bytes:
+        self._run_ok(f"fseek {offset}")
+        out = bytearray()
+        while len(out) < size:
+            n = min(65536, size - len(out))
+            line = f"frb {n}"
+            self._write(self._check_line(line))
+            self._read_exact(len(line) + 2)  # echo
+            out += self._read_exact(n)
+            self._read_until_prompt(5)
+        return bytes(out)
 
     def write_file(self, path: str, data: bytes) -> None:
         path = self._path(path)

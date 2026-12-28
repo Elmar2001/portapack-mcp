@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 
 from .device import PortaPack, PortaPackError, save_new
+from .doctor import doctor
+from .logs import read_log
 
 
 def main() -> None:
@@ -37,6 +39,19 @@ def main() -> None:
     sub.add_parser("rm", help="delete a file from the SD card").add_argument("path")
     sub.add_parser("reboot", help="restart the PortaPack and wait for it to return")
     sub.add_parser("sh", help="run a raw shell command").add_argument("words", nargs="+")
+    sub.add_parser("doctor", help="check the connection, memory, SD card, clock and settings")
+    n = sub.add_parser("log", help="show what an app logged; without a name, list the logs")
+    n.add_argument("name", nargs="?", default="")
+    n.add_argument("--lines", type=int, default=50)
+    n.add_argument("--contains", default="")
+    r = sub.add_parser("analyze", help="find the signals in a recording; without a path, list the recordings")
+    r.add_argument("path", nargs="?", default="")
+    r.add_argument("--start", type=float, default=0, help="seconds")
+    r.add_argument("--seconds", type=float, default=0, help="read this much in full instead of an overview")
+    r.add_argument("--png", type=Path, help="save the waterfall")
+    r.add_argument("--wav", type=Path, help="save the sound of one channel")
+    r.add_argument("--mode", default="nfm", choices=["nfm", "am", "wfm"])
+    r.add_argument("--mhz", type=float, default=0, help="the channel for --wav; default: the center")
     a = p.parse_args()
 
     tx_apps = {x.strip() for x in a.tx_apps.split(",") if x.strip()} if a.tx_apps else None
@@ -76,12 +91,35 @@ def main() -> None:
                 print(f"Deleted {a.path}")
             case "reboot":
                 print(dev.reboot())
+            case "doctor":
+                print(doctor(dev))
+            case "log":
+                print(read_log(dev, a.name, a.lines, a.contains))
+            case "analyze":
+                _analyze(dev, a)
             case "sh":
                 print(dev.shell(" ".join(a.words)))
     except (PortaPackError, OSError) as e:
         sys.exit(f"Error: {e}")
     finally:
         dev.close()
+
+
+def _analyze(dev: PortaPack, a: argparse.Namespace) -> None:
+    from . import signals
+
+    if not a.path:
+        return print(signals.list_recordings(dev))
+    for file in (a.png, a.wav):
+        if file and file.exists():
+            sys.exit(f"Error: {file} already exists.")
+    rec = signals.load(dev, a.path, a.start, a.seconds)
+    text, image = signals.analyze(rec)
+    print(text)
+    if a.png:
+        save_new(a.png, image)
+    if a.wav:
+        save_new(a.wav, signals.demodulate(rec, a.mode, a.mhz))
 
 
 if __name__ == "__main__":

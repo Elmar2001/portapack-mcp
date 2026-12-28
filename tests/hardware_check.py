@@ -9,7 +9,9 @@ import re
 import sys
 import time
 
-from portapack_mcp import PortaPack, PortaPackError
+from portapack_mcp import PortaPack, PortaPackError, signals
+from portapack_mcp.doctor import doctor
+from portapack_mcp.logs import read_log
 
 FILE = "/MCPCHECK.BIN"
 results: list[bool | None] = []
@@ -57,6 +59,28 @@ def main() -> None:
     @check("screenshots, 64 and full color")
     def _():
         return f"{len(pp.screenshot())} and {len(pp.screenshot(True))} bytes"
+
+    @check("doctor finds no failure")
+    def _():
+        rows = doctor(pp).splitlines()
+        assert not [r for r in rows if r.startswith("FAIL")], rows
+        return "; ".join(r for r in rows if r.startswith("WARN"))
+
+    @check("logs")
+    def _():
+        rows = [r for r in read_log(pp).splitlines() if " | " in r]
+        for row in rows[:3]:
+            read_log(pp, row.split(" | ")[0])
+        return f"{len(rows)} with contents"
+
+    @check("recordings")
+    def _():
+        rows = [r for r in signals.list_recordings(pp).splitlines() if " MHz | " in r]
+        if not rows:
+            return "none on the card"
+        text, png = signals.analyze(signals.load(pp, rows[0].split(" | ")[0]))
+        assert png.startswith(b"\x89PNG")
+        return f"{len(rows)}; {text.splitlines()[0]}"
 
     @check("tune 20 times")
     def _():

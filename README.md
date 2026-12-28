@@ -124,6 +124,22 @@ uv run --directory /full/path/to/portapack-mcp python -m portapack_mcp
 
 Then ask, for example, "Open the ADS-B app on my PortaPack and tell me what planes you see."
 
+## Logs, recordings and problems
+
+| Tool | Command | What it does |
+| --- | --- | --- |
+| `read_log` | `portapack log [name]` | Shows what the apps wrote to `/LOGS` as a short list: one row per aircraft (ADSB) or ship (AIS), one row per message for the others. Without a name it lists the logs. Turn on Log in the app first |
+| `analyze_recording` | `portapack analyze [path]` | Finds the signals in a recording of the Capture app: frequency, width, strength, bursts and a waterfall picture. It can save one channel as a WAV file (narrow FM, AM or wide FM) |
+| `doctor` | `portapack doctor` | Checks the connection, firmware, memory, SD card, clock and settings, and names the program that holds the port |
+
+USB carries about 270 kB per second, and a recording 500 kHz wide has 2 MB per second. For a long
+recording `analyze_recording` therefore reads 128 short pieces spread over all of it, in about 2 seconds.
+Give `start` and `seconds` to read a part in full, which also finds short bursts. For more than
+about 12 MB, `download` the file and its `.TXT` and give the local path.
+
+The log rows for POCSAG, APRS and the others are what the app wrote. ERT and TPMS log mostly raw
+data, so their screens say more than their logs.
+
 ## Universal skill (Claude, Codex, OpenCode and other Agent Skills hosts)
 
 A portable operator skill is included at `skills/portapack-sdr/SKILL.md` (same Agent Skills format

@@ -25,6 +25,10 @@ radio state and free M0 core memory.
 2. **Never transmit unless the owner explicitly asked.**
    - Transmit is off by default (`PORTAPACK_ALLOW_TX`). A refusal is intentional: explain it and
      ask the owner whether to enable it and which apps to allow (`PORTAPACK_TX_APPS`).
+   - Check frequency, gain and amp before START: the frequency can be left over from another app.
+     In EPIRB, APRS, VOR and BHT START has the focus at once, so one `select` transmits. SubGhz Chat
+     announces itself over the air shortly after it opens. A TX screen closes 60 seconds after the last input
+     (`PORTAPACK_TX_SECONDS`); still go `home` as soon as the transmission is done.
    - Even with transmit enabled, opening a TX app is not permission to transmit. Do not press
      START, select a Start button, tap a transmit button, or send a command that radiates unless
      the user explicitly asked for that transmission.
@@ -48,11 +52,12 @@ Mayhem 3.0.0 has roughly **30 KB of non-shrinking M0 core memory**. `sysinfo` la
 reboot.
 
 - `status` includes a memory warning when M0 core free is below 8,000 bytes.
-- `open_app` refuses when memory is too low (5,000 bytes minimum; **26,000** for `epirb_rx` and
-  `lrpt_rx`, which are heavy apps that only work soon after a reboot).
+- `open_app` refuses when memory is too low: 5,000 to 7,000 bytes for apps that were measured, 8,000
+  for others, **26,000** for `epirb_rx` and `lrpt_rx`, which only work soon after a reboot. After a
+  large app, small ones such as Audio still open. Open `pocsag` and other large apps first.
 - `foxhunt_rx` is refused; it crashes Mayhem 3.0.0.
-- If the guard refuses an app, ask the owner to reboot (`reboot_device` if dangerous commands are
-  allowed, otherwise physical RESET), then open the heavy app **first** after reboot.
+- If the guard refuses an app, ask the owner to press RESET, then open the large app **first**. Do
+  not use `reboot_device` for this: it froze a real device.
 - If the device is already frozen (Guru Meditation or a stack dump), software tools cannot reach
   it. Ask the owner to press **LEFT** if needed, then the physical **RESET** button or power-cycle.
   The server reconnects on its next command.

@@ -359,7 +359,7 @@ def test_mcp_end_to_end(fake, monkeypatch):
     async def run():
         async with Client(server.mcp) as c:
             tools = {t.name: t for t in (await c.list_tools()).tools}
-            assert len(tools) == 20
+            assert len(tools) == 23
             assert tools["read_screen"].annotations.read_only_hint is True
             r = await c.call_tool("open_app", {"name": "audio"})
             assert "> [FrequencyField]" in r.content[0].text

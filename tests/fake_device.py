@@ -46,7 +46,12 @@ class FakeDevice:
         self.app = None
         self.menu = None
         self.focus = 0
+        self.offset = 0  # the first visible tile
+        self.filler = 0  # more tiles at the top of the Receive menu
         self.heap = 30000
+        self.menu_cost = 0  # core that opening a menu takes the first time
+        self.on_air = False  # the transmitter is on
+        self.app_core = {}  # core that an app needs in one piece; less freezes the device
         self.freq = 100_000_000
         self.typed = ""
         self.log = []
@@ -136,6 +141,7 @@ class FakeDevice:
         self.out("ok\r\n")
 
     def do_appstart(self, app):
+        self.on_air = False
         self.app = self.menu = None
         self.focus = 0
         if self.legacy and app != "-":
@@ -150,7 +156,7 @@ class FakeDevice:
         if self.app is None:
             self.out(f"[Text] {self.menu}\r\n" if self.menu else "")
             self.out("[ImageToggle] unchecked\r\n")
-            for i, (_, name) in enumerate(self.tiles()):
+            for i, (_, name) in list(enumerate(self.tiles()))[self.offset : self.offset + 6 * self.columns()]:
                 self.out(f"[NewButton{'*' if i == self.focus else ''}] {name}\r\n")
         elif self.app in TITLES:
             self.out(f"[Text] {TITLES[self.app]}\r\n[FrequencyField*] {self.freq}\r\n")
@@ -162,27 +168,50 @@ class FakeDevice:
             menus = [(None, m) for m in ("Receive", "Transmit", "Utilities", "Games")]
             return menus + [(i, n) for i, n, _ in INTERNAL[:4]]
         cat = {"Receive": "RX", "Transmit": "TX", "Utilities": "UTIL", "Games": ""}[self.menu]
-        return [(None, "..")] + [(i, n) for i, n, c in INTERNAL[4:] + EXTERNAL if c == cat]
+        filler = [(f"f{i}", f"Filler {i}") for i in range(self.filler)] if self.menu == "Receive" else []
+        return [(None, "..")] + filler + [(i, n) for i, n, c in INTERNAL[4:] + EXTERNAL if c == cat]
+
+    def columns(self):
+        return 3 if self.menu else 2
 
     def do_button(self, n):
+        if self.app in {a for a, _, c in INTERNAL + EXTERNAL if c in ("TX", "TRX")} and n == "5":
+            self.on_air = not self.on_air  # START has the focus
         if self.app is None:
             tiles = self.tiles()
-            step = {"1": 1, "2": -1, "3": 2, "4": -2, "7": -1, "8": 1}.get(n, 0)
-            self.focus = min(max(self.focus + step, 0), len(tiles) - 1)
+            row = self.columns()
+            step = {"1": 1, "2": -1, "3": row, "4": -row, "7": -1, "8": 1}.get(n, 0)
+            if self.focus + step >= 0:
+                self.focus = min(self.focus + step, len(tiles) - 1)
+            if self.focus >= self.offset + 6 * row:
+                self.offset = (self.focus // row - 5) * row
+            elif self.focus < self.offset:
+                self.offset = self.focus // row * row
             if n == "5":
                 app, name = tiles[self.focus]
-                self.focus = 0
+                if not app:
+                    self.focus = self.offset = 0
                 if app:
                     self.app = app
+                    if self.heap < self.app_core.get(app, 0):
+                        self.hang = True  # Guru Meditation: out of memory
+                        return
                 else:
                     self.menu = name if name != ".." else None
+                    if self.menu:
+                        self.heap, self.menu_cost = self.heap - self.menu_cost, 0
         self.out("ok\r\n")
 
     def do_touch(self, x, y):
         if (int(x), int(y)) == (10, 8):
             at_home = self.app is None and self.menu is None
-            self.app = "about" if at_home else None
-            self.menu = None
+            if self.app and self.menu:  # The menu is still under the app, where it was.
+                self.app = None
+            else:
+                self.app = "about" if at_home else None
+                self.menu = None
+                self.focus = self.offset = 0
+            self.on_air = False
         self.out("ok\r\n")
 
     def do_keyboard(self, data):

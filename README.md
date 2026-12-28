@@ -13,20 +13,23 @@ all worked over USB. Opening the **Fox hunt** app (`foxhunt_rx`) from the Receiv
 tested device: the shell stopped answering until the device was reset. **EPIRB RX** (`epirb_rx`)
 and **Meteor LRPT RX** (`lrpt_rx`) do the same when another app has already used part of the
 small M0 core pool: they work straight after a reboot but need about 25 KB free. The server now
-checks M0 core memory before opening an app, refuses clearly instead of freezing, and can reboot
-the device over USB when `PORTAPACK_ALLOW_DANGEROUS=1`. Older firmware may lack some commands.
+checks M0 core memory before opening an app, and refuses clearly instead of
+freezing. Older firmware may lack some commands.
 
 **On 3.0.0**, the server works around three faults that later nightlies fixed. It sends USB data in
 64 byte pieces, because larger writes from a Mac hang the device. It opens apps from the menus,
 because the `appstart` command can crash large apps. It checks downloads and repeats damaged ones.
 
-**M0 core memory:** `sysinfo` calls the free part of Mayhem's non-shrinking core allocator
-`M0 heap`. It starts at about 30 KB on a fresh boot and is never returned after use. Cycling
-through different apps raises the high-water mark; opening the same app again reuses its freed
-blocks. Once it is low, a heavy app cannot get a large enough contiguous block and the device
-stops with `Guru Meditation ... out of memory`. The server refuses to open an app when core
-memory is too low (and requires about 26 KB for `epirb_rx` and `lrpt_rx`), includes a warning in
-`status`, and provides `reboot_device` for recovery when dangerous commands are enabled.
+**M0 core memory:** `sysinfo` calls the free part of Mayhem's core allocator `M0 heap`. On 3.0.0
+it starts at about 28 KB, and what is taken is not returned until a reboot. Opening the Receive
+menu once takes 15.6 KB of it. What remains, about 12 KB, is enough for small apps (Audio, RTTY,
+ERT, TPMS, Weather and ACARS took nothing more at first, though Weather took 1.1 KB later), but Scanner takes 5.3 KB and POCSAG
+6.6 KB in one piece. An app that does not get its piece stops the device with `Guru Meditation ...
+out of memory`. The server therefore checks the memory with the menu open, just before it opens an
+app: 5,000 to 7,000 bytes for the apps that were measured, 8,000 for all others, and a fresh boot
+for `epirb_rx` and `lrpt_rx`. `status` includes a warning. Press RESET to get the memory
+back, and open POCSAG and other large apps first. The USB reboot (`reboot_device`) is not a
+reliable substitute: in a test on a HackRF One R9 it froze the device until RESET was pressed.
 
 ## Set up on a Mac (or Linux)
 
@@ -150,11 +153,12 @@ JSON or TOML config.
 | `PORTAPACK_ALLOW_TX` | off | Allows apps that transmit (Jammer additionally needs `PORTAPACK_ALLOW_JAMMER=1`; BLESpam stays refused) |
 | `PORTAPACK_ALLOW_JAMMER` | off | With `PORTAPACK_ALLOW_TX=1`, allows the Jammer app too (BLESpam stays refused) |
 | `PORTAPACK_TX_APPS` | all TX apps | With transmit on, comma-separated ids that may transmit, for example `bletx,adsbtx`. Other TX apps are refused and their screens are input-guarded |
+| `PORTAPACK_TX_SECONDS` | 60 | A transmit screen closes this many seconds after the last input on it, which stops the transmitter. `0` turns the limit off |
 | `PORTAPACK_ALLOW_DANGEROUS` | off | Allows raw commands that flash, reset or write memory, and the `reboot_device` tool / `portapack reboot` |
 | `PORTAPACK_PORT` | found by USB id | Serial port, for example `/dev/cu.usbmodem1101` |
 
-With transmit off, apps that can transmit do not open, and button presses are refused on their
-screens. This works by recognising app names and screen titles, so treat it as a guard rail and
+With transmit off, apps that can transmit do not open, neither by name nor by pressing select on
+their menu tile, and button presses are refused on their screens. This works by recognising app names and screen titles, so treat it as a guard rail and
 not a guarantee. Recon can retransmit if you turned on its repeater mode yourself. Jammer additionally needs `PORTAPACK_ALLOW_JAMMER=1`; BLESpam stays blocked either way. Raw `setfreq` goes through the same screen guard and 32-bit
 range check as `tune`, and `asyncmsg enable` is always refused because it breaks command replies.
 
@@ -165,17 +169,26 @@ range check as `tune`, and `asyncmsg enable` is always refused because it breaks
 - `tune` stops at 2147 MHz because the firmware parses the number as 32 bits. Higher
   frequencies have to be set on screen.
 - Some apps ignore `tune`; the tool reports that when it happens.
+- The transmit time limit works while the server runs, and the server also leaves the transmit
+  screen when its client disconnects. It cannot stop a transmission if it is killed outright, if
+  the USB cable is unplugged, or from the `portapack` command line tool. Check the device.
+- SubGhz Chat announces itself over the air shortly after it opens, without a button press.
+- Only one program can use the port at a time. Each AI session runs its own server, which lets
+  the port go after two minutes without use. It then no longer knows which app is open, so a
+  transmit app on the `PORTAPACK_TX_APPS` list has to be opened again with `open_app`.
 - `type_text` sends keyboard events; a space or newline acts as "select" on whatever button
   currently has focus. Check `read_screen` first, and expect this on screens with no focused text field.
 - `open_app` refuses **Fox hunt** (`foxhunt_rx`): on the tested Mayhem 3.0.0 device it halted the
   M0 with "Guru Meditation ... out of memory" and the shell stopped answering until a reset.
   `epirb_rx` and `lrpt_rx` are not blocked, but need a fresh boot (about 26,000 bytes of M0 core
   free); the memory check refuses them otherwise. If the screen shows **Guru Meditation** or a
-  stack dump, press **LEFT** to leave the stack dump, then use `reboot_device` (with dangerous
-  commands enabled) or press the device's **RESET** button / power-cycle it (unplug USB and the
+  stack dump, press **LEFT** to leave the stack dump, then press the device's **RESET** button / power-cycle it (unplug USB and the
   battery, wait a few seconds, plug back in). Do not hold DFU while powering on unless you mean
   to reflash. The server reconnects on its next command.
 
 ## Development
 
 `uv run pytest` runs the tests against the simulated device.
+
+`uv run python tests/hardware_check.py` checks a real one. It only receives, and it writes and
+deletes one file, `/MCPCHECK.BIN`. Close other programs that use the port first.

@@ -80,6 +80,15 @@ def check_app(app_id: str, category: str, allow_tx: bool, allow_jammer: bool = F
     return None
 
 
+def is_tx_screen(title: str | None, last_app: str | None) -> bool:
+    """Whether a screen can transmit, going by its title."""
+    if not title or title in RX_TITLES or SHARED_TITLES.get(title) == (last_app or ""):
+        return False
+    # The status bar cuts long titles to make room for icons.
+    cut = len(title) >= 5 and any(t.startswith(title) for t in TX_TITLES)
+    return title in TX_TITLES or cut or bool(re.search(r"TX\b", title, re.I))
+
+
 def check_screen(
     title: str | None,
     last_app: str | None,
@@ -91,13 +100,9 @@ def check_screen(
         return None
     if title.startswith("BLESpam") or (title.startswith("Jammer") and not allow_jammer):
         return f"'{title}' is blocked. Use back or home."
-    if title in ("Wipe SD Card", "Hard Reset", "Flash Utility", "SD over USB"):
+    if title in ("Wipe SD Card", "Hard Reset", "Flash Utility", "SD over USB", "HackRF mode"):
         return f"'{title}' can erase data or cut the USB connection. Use it by hand on the device, or use back or home."
-    if title in RX_TITLES or SHARED_TITLES.get(title) == (last_app or ""):
-        return None
-    # The status bar cuts long titles to make room for icons.
-    cut = len(title) >= 5 and any(t.startswith(title) for t in TX_TITLES)
-    looks_tx = title in TX_TITLES or cut or bool(re.search(r"TX\b", title, re.I))
+    looks_tx = is_tx_screen(title, last_app)
     if not allow_tx:
         if looks_tx:
             return f"'{title}' can transmit, so input is blocked here; back and home still work. {ENABLE_TX}"
@@ -106,8 +111,8 @@ def check_screen(
         if (last_app or "").lower() not in allow_tx_apps:
             allowed = ", ".join(sorted(allow_tx_apps)) or "none"
             return (
-                f"'{title}' can transmit, but the current app is not in PORTAPACK_TX_APPS "
-                f"({allowed}). Use back or home, or add the app id to that allowlist."
+                f"'{title}' can transmit, but it is not known to be one of the apps in PORTAPACK_TX_APPS "
+                f"({allowed}). If it is, open it again with open_app. Otherwise use back or home."
             )
     return None
 

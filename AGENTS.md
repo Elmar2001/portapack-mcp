@@ -16,8 +16,8 @@ skills folders). Read that skill before operating the device.
   Jammer and BLESpam are blocked on purpose; never bypass policy.
 - Flash, DFU, memory writes, settings resets and `reboot_device` require explicit permission and
   `PORTAPACK_ALLOW_DANGEROUS=1`.
-- M0 core memory (~30 KB) never grows until reboot. If `status` warns it is low or `open_app`
-  refuses, reboot before continuing. `epirb_rx` and `lrpt_rx` need ~26 KB and only work fresh;
+- M0 core memory (~28 KB, 12 KB once a menu was open) is not returned until reboot. If `status` warns it is low or `open_app`
+  refuses, ask the owner to press RESET (`reboot_device` froze a real device). `epirb_rx` and `lrpt_rx` need ~26 KB and only work fresh;
   `foxhunt_rx` is blocked. If the device is frozen, ask the owner to press physical RESET.
 - Do not upload, overwrite or delete files in `/APPS`, `/FIRMWARE` or `/SETTINGS` without an
   explicit request. Verify download/upload CRCs; do not read a log while its app is writing it.

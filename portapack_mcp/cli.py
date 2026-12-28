@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from .device import PortaPack, PortaPackError
+from .device import PortaPack, PortaPackError, save_new
 
 
 def main() -> None:
@@ -65,7 +65,9 @@ def main() -> None:
             case "ls":
                 print(*dev.list_dir(a.path), sep="\n")
             case "get":
-                a.local.write_bytes(dev.download(a.path))
+                if a.local.exists():
+                    sys.exit(f"Error: {a.local} already exists.")
+                save_new(a.local, dev.download(a.path))
             case "put":
                 dev.write_file(a.path, a.local.read_bytes())
                 print(f"Wrote {a.path}; checksum matches.")
